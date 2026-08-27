@@ -14,13 +14,15 @@ function paystackHeaders() {
 }
 
 // Normalize any Kenyan phone input (07XXXXXXXX, 7XXXXXXXX, 2547XXXXXXXX, +2547XXXXXXXX)
-// into the 2547XXXXXXXX / 2541XXXXXXXX format Paystack requires.
+// into the +2547XXXXXXXX / +2541XXXXXXXX format Paystack's M-PESA charge expects.
 function normalizePhone(raw) {
   const digits = raw.replace(/\D/g, '');
-  if (digits.startsWith('254') && digits.length === 12) return digits;
-  if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`;
-  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) return `254${digits}`;
-  return digits; // fall back as-is; Paystack will reject if still invalid
+  let national;
+  if (digits.startsWith('254') && digits.length === 12) national = digits;
+  else if (digits.startsWith('0') && digits.length === 10) national = `254${digits.slice(1)}`;
+  else if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) national = `254${digits}`;
+  else national = digits; // fall back as-is; validation below will catch it
+  return `+${national}`;
 }
 
 // POST /api/vote — initiate STK push for a nominee
@@ -33,7 +35,7 @@ router.post('/', async (req, res) => {
   }
 
   const normalizedPhone = normalizePhone(phone);
-  if (!/^254(7|1)\d{8}$/.test(normalizedPhone)) {
+  if (!/^\+254(7|1)\d{8}$/.test(normalizedPhone)) {
     return res.status(400).json({ error: 'Invalid phone number format' });
   }
 
@@ -76,7 +78,7 @@ router.post('/', async (req, res) => {
       `${PAYSTACK_BASE}/charge`,
       {
         amount: amount * 100, // kobo/cents equivalent — Paystack expects the lowest currency unit
-        email: `v${normalizedPhone}@gmail.com`,
+        email: `v${normalizedPhone.replace('+', '')}@gmail.com`,
         currency: 'KES',
         mobile_money: {
           phone: normalizedPhone,
