@@ -85,6 +85,48 @@ router.delete('/nominees/:id', requireAdmin, async (req, res) => {
   res.json({ success: true });
 });
 
+// POST /api/admin/nominees/:id/add-votes — manually credit votes (e.g. failed STK push, cash payment, correction)
+// body: { votes, note }
+router.post('/nominees/:id/add-votes', requireAdmin, async (req, res) => {
+  const { votes, note } = req.body;
+  const voteCount = parseInt(votes, 10);
+
+  if (!voteCount || voteCount === 0) {
+    return res.status(400).json({ error: 'votes must be a non-zero number' });
+  }
+
+  const { data: nominee, error: nomErr } = await supabase
+    .from('nominees')
+    .select('id, category_id, votes_count')
+    .eq('id', req.params.id)
+    .single();
+
+  if (nomErr || !nominee) return res.status(404).json({ error: 'Nominee not found' });
+
+  const newTotal = (nominee.votes_count || 0) + voteCount;
+  if (newTotal < 0) return res.status(400).json({ error: 'Cannot reduce votes below 0' });
+
+  const { error: updateErr } = await supabase
+    .from('nominees')
+    .update({ votes_count: newTotal })
+    .eq('id', nominee.id);
+  if (updateErr) return res.status(500).json({ error: updateErr.message });
+
+  // log it in votes table for the audit trail, amount 0 since no payment was taken
+  const { error: logErr } = await supabase.from('votes').insert({
+    nominee_id: nominee.id,
+    category_id: nominee.category_id,
+    phone: 'ADMIN-MANUAL',
+    vote_count: voteCount,
+    amount: 0,
+    paystack_reference: `MANUAL-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    status: note ? `manual: ${note}` : 'manual',
+  });
+  if (logErr) console.error('Failed to log manual vote entry:', logErr.message);
+
+  res.json({ success: true, new_votes_count: newTotal });
+});
+
 // --- Votes / revenue ---
 router.get('/votes', requireAdmin, async (req, res) => {
   const { data, error } = await supabase
@@ -111,6 +153,65 @@ router.put('/settings/voting-status', requireAdmin, async (req, res) => {
     .eq('key', 'voting_open');
   if (error) return res.status(500).json({ error: error.message });
   res.json({ voting_open: !!voting_open });
+});
+
+// --- Nomination applications ---
+router.get('/applications', requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('nomination_applications')
+    .select('*, categories(name)')
+    .order('created_at', { ascending: false });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+// POST /api/admin/applications/:id/accept — creates a nominee from the application
+router.post('/applications/:id/accept', requireAdmin, async (req, res) => {
+  const { data: app, error: appErr } = await supabase
+    .from('nomination_applications')
+    .select('*')
+    .eq('id', req.params.id)
+    .single();
+  if (appErr || !app) return res.status(404).json({ error: 'Application not found' });
+
+  if (app.payment_status !== 'success') {
+    return res.status(400).json({ error: 'Cannot accept an application whose payment has not succeeded' });
+  }
+
+  const descriptionParts = [];
+  if (app.facebook_url) descriptionParts.push(`Facebook: ${app.facebook_url}`);
+  if (app.email) descriptionParts.push(`Email: ${app.email}`);
+  descriptionParts.push(`WhatsApp: ${app.whatsapp}`);
+
+  const { data: nominee, error: nomErr } = await supabase
+    .from('nominees')
+    .insert({
+      category_id: app.category_id,
+      full_name: app.full_name,
+      description: descriptionParts.join(' | '),
+    })
+    .select()
+    .single();
+  if (nomErr) return res.status(500).json({ error: nomErr.message });
+
+  const { error: updateErr } = await supabase
+    .from('nomination_applications')
+    .update({ review_status: 'accepted' })
+    .eq('id', app.id);
+  if (updateErr) return res.status(500).json({ error: updateErr.message });
+
+  res.json({ success: true, nominee });
+});
+
+// POST /api/admin/applications/:id/reject
+router.post('/applications/:id/reject', requireAdmin, async (req, res) => {
+  const { note } = req.body;
+  const { error } = await supabase
+    .from('nomination_applications')
+    .update({ review_status: 'rejected', admin_note: note || null })
+    .eq('id', req.params.id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true });
 });
 
 module.exports = router;

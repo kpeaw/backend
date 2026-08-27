@@ -146,33 +146,4 @@ router.get('/verify/:reference', async (req, res) => {
   }
 });
 
-// POST /api/vote/webhook — Paystack webhook (recommended for production reliability)
-router.post('/webhook', express.json({ type: '*/*' }), async (req, res) => {
-  const event = req.body;
-
-  if (event.event === 'charge.success') {
-    const reference = event.data.reference;
-    const { data: vote } = await supabase
-      .from('votes')
-      .select('*')
-      .eq('paystack_reference', reference)
-      .single();
-
-    if (vote && vote.status !== 'success') {
-      await supabase.from('votes').update({ status: 'success' }).eq('id', vote.id);
-      const { data: nominee } = await supabase
-        .from('nominees')
-        .select('votes_count')
-        .eq('id', vote.nominee_id)
-        .single();
-      await supabase
-        .from('nominees')
-        .update({ votes_count: (nominee?.votes_count || 0) + vote.vote_count })
-        .eq('id', vote.nominee_id);
-    }
-  }
-
-  res.sendStatus(200);
-});
-
 module.exports = router;

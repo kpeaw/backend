@@ -5,6 +5,8 @@ const cors = require('cors');
 const publicRoutes = require('./routes/public');
 const voteRoutes = require('./routes/votes');
 const adminRoutes = require('./routes/admin');
+const applicationRoutes = require('./routes/applications');
+const webhookRoutes = require('./routes/webhook');
 
 const app = express();
 app.use(cors());
@@ -15,6 +17,8 @@ app.get('/', (req, res) => res.json({ status: 'KPEA API running' }));
 app.use('/api', publicRoutes);
 app.use('/api/vote', voteRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/applications', applicationRoutes);
+app.use('/api/webhook', webhookRoutes);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`KPEA backend listening on port ${PORT}`));
