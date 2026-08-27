@@ -13,6 +13,16 @@ function paystackHeaders() {
   };
 }
 
+// Normalize any Kenyan phone input (07XXXXXXXX, 7XXXXXXXX, 2547XXXXXXXX, +2547XXXXXXXX)
+// into the 2547XXXXXXXX / 2541XXXXXXXX format Paystack requires.
+function normalizePhone(raw) {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('254') && digits.length === 12) return digits;
+  if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`;
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) return `254${digits}`;
+  return digits; // fall back as-is; Paystack will reject if still invalid
+}
+
 // POST /api/vote — initiate STK push for a nominee
 // body: { nominee_id, phone, votes }
 router.post('/', async (req, res) => {
@@ -20,6 +30,11 @@ router.post('/', async (req, res) => {
 
   if (!nominee_id || !phone || !votes || votes < 1) {
     return res.status(400).json({ error: 'nominee_id, phone and votes (>=1) are required' });
+  }
+
+  const normalizedPhone = normalizePhone(phone);
+  if (!/^254(7|1)\d{8}$/.test(normalizedPhone)) {
+    return res.status(400).json({ error: 'Invalid phone number format' });
   }
 
   // check voting is open
@@ -47,7 +62,7 @@ router.post('/', async (req, res) => {
   const { error: insertErr } = await supabase.from('votes').insert({
     nominee_id: nominee.id,
     category_id: nominee.category_id,
-    phone,
+    phone: normalizedPhone,
     vote_count: votes,
     amount,
     paystack_reference: reference,
@@ -61,10 +76,10 @@ router.post('/', async (req, res) => {
       `${PAYSTACK_BASE}/charge`,
       {
         amount: amount * 100, // kobo/cents equivalent — Paystack expects the lowest currency unit
-        email: `${phone.replace(/\D/g, '')}@kpea-voter.local`,
+        email: `v${normalizedPhone}@gmail.com`,
         currency: 'KES',
         mobile_money: {
-          phone,
+          phone: normalizedPhone,
           provider: 'mpesa',
         },
         reference,
