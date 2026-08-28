@@ -20,7 +20,7 @@ router.get('/nominees', async (req, res) => {
   let query = supabase.from('nominees').select('*').eq('active', true);
   if (category_id) query = query.eq('category_id', category_id);
 
-  const { data, error } = await query.order('full_name', { ascending: true });
+  const { data, error } = await query.order('votes_count', { ascending: false });
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
 });
