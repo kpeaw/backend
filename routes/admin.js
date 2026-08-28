@@ -22,7 +22,7 @@ router.post('/login', async (req, res) => {
   if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
 
   const token = jwt.sign({ id: admin.id, email: admin.email }, process.env.JWT_SECRET, {
-    expiresIn: '12h',
+    expiresIn: '7d',
   });
   res.json({ token });
 });
