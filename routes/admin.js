@@ -138,10 +138,35 @@ router.get('/votes', requireAdmin, async (req, res) => {
 });
 
 router.get('/revenue', requireAdmin, async (req, res) => {
-  const { data, error } = await supabase.from('votes').select('amount, status').eq('status', 'success');
+  const { data: voteData, error: voteErr } = await supabase.from('votes').select('amount, status').eq('status', 'success');
+  if (voteErr) return res.status(500).json({ error: voteErr.message });
+
+  const { data: coffeeData, error: coffeeErr } = await supabase
+    .from('coffee_support')
+    .select('amount, status')
+    .eq('status', 'success');
+  if (coffeeErr) return res.status(500).json({ error: coffeeErr.message });
+
+  const voteTotal = voteData.reduce((sum, v) => sum + v.amount, 0);
+  const coffeeTotal = coffeeData.reduce((sum, c) => sum + c.amount, 0);
+
+  res.json({
+    total_revenue_ksh: voteTotal + coffeeTotal,
+    vote_revenue_ksh: voteTotal,
+    coffee_revenue_ksh: coffeeTotal,
+    successful_votes: voteData.length,
+    successful_coffee_orders: coffeeData.length,
+  });
+});
+
+// --- Coffee support ---
+router.get('/support', requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('coffee_support')
+    .select('*')
+    .order('created_at', { ascending: false });
   if (error) return res.status(500).json({ error: error.message });
-  const total = data.reduce((sum, v) => sum + v.amount, 0);
-  res.json({ total_revenue_ksh: total, successful_votes: data.length });
+  res.json(data);
 });
 
 // --- Settings (open/close voting) ---
