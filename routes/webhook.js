@@ -2,9 +2,9 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../lib/supabase');
 
-// POST /api/webhook — single Paystack webhook URL for BOTH votes and nomination applications.
+// POST /api/webhook — single Paystack webhook URL for votes, nomination applications, and coffee support.
 // Paystack only supports one webhook URL per account, so this inspects the reference prefix
-// (KPEA-APP-... for applications, KPEA-... for votes) and updates the right table.
+// (KPEA-APP-... for applications, KPEA-COFFEE-... for coffee support, KPEA-... for votes) and updates the right table.
 router.post('/', express.json({ type: '*/*' }), async (req, res) => {
   const event = req.body;
 
@@ -18,6 +18,13 @@ router.post('/', express.json({ type: '*/*' }), async (req, res) => {
         .update({ payment_status: 'success' })
         .eq('paystack_reference', reference)
         .neq('payment_status', 'success');
+    } else if (reference.startsWith('KPEA-COFFEE-')) {
+      // Coffee support payment
+      await supabase
+        .from('coffee_support')
+        .update({ status: 'success' })
+        .eq('paystack_reference', reference)
+        .neq('status', 'success');
     } else if (reference.startsWith('KPEA-')) {
       // Vote payment
       const { data: vote } = await supabase
