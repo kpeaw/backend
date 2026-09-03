@@ -63,4 +63,16 @@ router.get('/settings/voting-status', async (req, res) => {
   res.json({ voting_open: data.value === 'true' });
 });
 
+// GET /api/settings/voting-deadline — returns the deadline as an ISO string, or null if not set
+router.get('/settings/voting-deadline', async (req, res) => {
+  const { data, error } = await supabase
+    .from('settings')
+    .select('value')
+    .eq('key', 'voting_deadline')
+    .maybeSingle();
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ deadline: data?.value || null });
+});
+
 module.exports = router;

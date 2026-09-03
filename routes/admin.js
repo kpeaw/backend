@@ -169,7 +169,7 @@ router.get('/support', requireAdmin, async (req, res) => {
   res.json(data);
 });
 
-// --- Settings (open/close voting) ---
+// --- Settings (open/close voting, deadline) ---
 router.put('/settings/voting-status', requireAdmin, async (req, res) => {
   const { voting_open } = req.body; // boolean
   const { error } = await supabase
@@ -178,6 +178,21 @@ router.put('/settings/voting-status', requireAdmin, async (req, res) => {
     .eq('key', 'voting_open');
   if (error) return res.status(500).json({ error: error.message });
   res.json({ voting_open: !!voting_open });
+});
+
+// PUT /api/admin/settings/voting-deadline — body: { deadline: ISOString | null }
+router.put('/settings/voting-deadline', requireAdmin, async (req, res) => {
+  const { deadline } = req.body;
+
+  if (deadline !== null && isNaN(Date.parse(deadline))) {
+    return res.status(400).json({ error: 'deadline must be a valid date/time or null' });
+  }
+
+  const { error } = await supabase
+    .from('settings')
+    .upsert({ key: 'voting_deadline', value: deadline }, { onConflict: 'key' });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ deadline });
 });
 
 // --- Nomination applications ---
